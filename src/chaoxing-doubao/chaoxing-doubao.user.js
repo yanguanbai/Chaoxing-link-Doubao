@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.6
+// @version      1.6.7
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -1431,31 +1431,58 @@
         /**
          * 自动轮询监听AI输出，稳定后自动抓取答案
          * 解析失败不终止轮询，直到看门狗超时，避免长答案被截断后直接判死
+         * 关键点：先记录启动前的消息基线，只有基线之外的新消息才参与判定，
+         * 否则会把上一轮的旧答案当成“已稳定”直接交付
          */
         function startCatch(signalId = currentSignalId) {
             clearInterval(pollTimer);
+            // 启动基线：发送瞬间已存在的消息（id → 文本），这些内容一律不参与判定
+            const baseNodes = [...document.querySelectorAll('div[data-message-id]')];
+            const baseMap = new Map(
+                baseNodes.map(n => [n.getAttribute("data-message-id") || "", n.innerText.trim()])
+            );
+            let lastId = "";
             let lastTxt = "";
-            let stable = 0;   // 内容稳定计数器
-            let attempted = ""; // 已经尝试解析过的内容，避免对同一份内容反复重试
+            let stable = 0;      // 内容稳定计数器
+            let attempted = "";  // 已经尝试解析过的内容，避免对同一份内容反复重试
             // 每400毫秒轮询一次消息
             pollTimer = setInterval(() => {
-                const texts = recentMessageTexts();
-                if (!texts.length) return;
-                const nowTxt = texts[0];
+                const nodes = [...document.querySelectorAll('div[data-message-id]')];
+                const last = nodes[nodes.length - 1];
+                if (!last) return;
+                const nowId = last.getAttribute("data-message-id") || "";
+                const nowTxt = last.innerText.trim();
+                if (!nowTxt) return;
+                // 仍是基线里原封不动的消息 → 本轮回答还没开始，继续等
+                if (nowId && baseMap.has(nowId) && baseMap.get(nowId) === nowTxt) return;
                 // 内容连续不变 → 判断AI输出完成
-                if (nowTxt === lastTxt) {
+                if (nowId === lastId && nowTxt === lastTxt) {
                     stable++;
-                    if (stable >= 4 && nowTxt !== attempted) {
+                    if (stable >= 5 && nowTxt !== attempted && looksLikeFinalAnswer(nowTxt)) {
                         attempted = nowTxt;
-                        if (!deliverAnswer(texts, signalId)) {
+                        if (!deliverAnswer([nowTxt], signalId)) {
                             setSta("等待完整 JSON...", "#ff9500");
                         }
                     }
                 } else {
-                    stable = 0;
+                    lastId = nowId;
                     lastTxt = nowTxt;
+                    stable = 0;
+                    attempted = "";
                 }
             }, 400);
+        }
+
+        /**
+         * 判断文本是否已经收尾成完整答案
+         * 约定只回 JSON，因此以 ] 或 } 结尾才算写完，避免流式输出中途的半截 JSON 被提前交付
+         * @param {string} text 消息文本
+         * @returns {boolean}
+         */
+        function looksLikeFinalAnswer(text) {
+            const t = (text || "").trim();
+            if (!t) return false;
+            return t.endsWith("]") || t.endsWith("}");
         }
     }
     // ===================== 豆包 AI 解析端 逻辑结束 =====================
