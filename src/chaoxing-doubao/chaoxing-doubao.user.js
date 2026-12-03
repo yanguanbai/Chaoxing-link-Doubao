@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.15
+// @version      1.6.16
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -265,20 +265,43 @@
             }
             const chatId = chatIdOf(GM_getValue("cx_doubao_url", ""));
             const idText = chatId ? `对话 #${chatId}` : "对话未记录";
-            if (isDoubaoAlive()) {
-                setBindState(`豆包：在线 · ${idText}`, "#34c759");
-            } else {
+            if (!isDoubaoAlive()) {
                 setBindState(`豆包：离线（点「打开豆包」）· ${idText}`, "#ff3b30");
+                return;
             }
+            const hb = getHeartbeat();
+            if (chatId && hb && hb.chat && hb.chat !== chatId) {
+                setBindState(`豆包：在线但对话不一致（当前 #${hb.chat}，绑定 #${chatId}）请点「绑定本页」`, "#ff9500");
+                return;
+            }
+            setBindState(`豆包：在线 · ${idText}`, "#34c759");
         }
 
-        /** 绑定页心跳是否新鲜，且属于当前绑定标签 */
+        /** 读取豆包页心跳对象 */
+        function getHeartbeat() {
+            const hb = GM_getValue(HB_KEY, null);
+            return hb && typeof hb === "object" ? hb : null;
+        }
+
+        /**
+         * 绑定页心跳是否新鲜，且属于当前绑定标签
+         * 心跳只携带“我还在 + 当前会话号”，不修改任何绑定记录
+         */
         function isDoubaoAlive() {
             const token = GM_getValue("cx_doubao_target", "");
             if (!token) return false;
-            const hb = GM_getValue(HB_KEY, null);
+            const hb = getHeartbeat();
             if (!hb || hb.token !== token) return false;
             return Date.now() - (Number(hb.ts) || 0) <= HB_STALE_MS;
+        }
+
+        /** 绑定对话号与豆包页当前会话是否一致（任一侧没有对话号时视为不参与判定） */
+        function isChatMatched() {
+            const boundChat = chatIdOf(GM_getValue("cx_doubao_url", ""));
+            if (!boundChat) return true;
+            const hb = getHeartbeat();
+            if (!hb || !hb.chat) return true;
+            return hb.chat === boundChat;
         }
 
         /** 写入绑定状态行，带圆点前缀 */
@@ -676,6 +699,12 @@
                 refreshBindState();
                 return;
             }
+            // 豆包页当前会话与绑定对话不一致：豆包端会丢弃信号，这里提前拦住
+            if (!isChatMatched()) {
+                setStatus("豆包对话不一致：在豆包面板点「绑定本页」再发送", "#ff3b30");
+                refreshBindState();
+                return;
+            }
             const message = {
                 ...data,
                 ts: Date.now(),
@@ -1009,7 +1038,7 @@
         const bindHere = () => {
             GM_setValue("cx_doubao_target", tabToken);
             GM_setValue("cx_doubao_url", location.href);
-            GM_setValue(HB_KEY, { token: tabToken, ts: Date.now() }); // 绑定即登记一次在线心跳
+            GM_setValue(HB_KEY, { token: tabToken, ts: Date.now(), chat: chatIdOf(location.href) }); // 绑定即登记一次在线心跳
             refreshBoundStatus();
         };
         const unbindHere = () => {
@@ -1029,10 +1058,11 @@
         // 其它标签页改绑/解绑时同步刷新本页面板两行状态（纯显示层，不做任何存在性判断）
         onValueChange("cx_doubao_target", () => refreshBoundStatus());
 
-        // 在线心跳：只有绑定页才写，学习通端据此判断本页是否在跑；页面关闭立即清除
+        // 在线心跳：只有绑定页才写，随带上当前会话号，学习通端据此判断在线与对话是否一致
+        // 心跳只上报状态，绝不改写绑定记录；页面关闭立即清除
         const beat = () => {
             if (isBoundTab()) {
-                GM_setValue(HB_KEY, { token: tabToken, ts: Date.now() });
+                GM_setValue(HB_KEY, { token: tabToken, ts: Date.now(), chat: chatIdOf(location.href) });
                 return;
             }
             const hb = GM_getValue(HB_KEY, null);
