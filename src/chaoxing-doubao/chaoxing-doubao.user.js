@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.9
+// @version      1.6.10
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -956,6 +956,8 @@
         refreshBoundStatus();
         // 监听学习通发来的指令（文字/图片/初始化）
         listenMsg();
+        // 其它标签页改绑/解绑时同步刷新本页面板两行状态（纯显示层，不做任何存在性判断）
+        onValueChange("cx_doubao_target", () => refreshBoundStatus());
 
         /**
          * 读取「打开豆包」留下的一次性意图：15 秒内的新页面自动绑定本页
