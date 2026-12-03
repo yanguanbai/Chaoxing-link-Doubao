@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.14
+// @version      1.6.15
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -1060,19 +1060,12 @@
             if (!isBoundTab()) bindHere();
         }
 
-        // SPA 切换会话时地址会变：绑定中的标签页自动把绑定对话号更新成新会话，其余标签页只刷新展示
+        // SPA 切换会话时地址会变，只刷新面板上的绑定状态展示，不自动改写绑定记录
         let lastDbUrl = location.href;
         setInterval(() => {
-            const nowChat = chatIdOf(location.href);
-            const urlChanged = location.href !== lastDbUrl;
-            if (urlChanged) lastDbUrl = location.href;
-            // 绑定跟随标签页走：本页是绑定标签且有对话号，就同步成当前会话（含脚本启动时已错位的情况）
-            if (nowChat && isBoundTab() && chatIdOf(boundUrl()) !== nowChat) {
-                GM_setValue("cx_doubao_url", location.href);
-                refreshBoundStatus();
-                return;
-            }
-            if (urlChanged) refreshBoundStatus();
+            if (location.href === lastDbUrl) return;
+            lastDbUrl = location.href;
+            refreshBoundStatus();
         }, 500);
 
         /** 按绑定记录刷新面板：标签、对话两行分别判断，对话行带会话号 */
