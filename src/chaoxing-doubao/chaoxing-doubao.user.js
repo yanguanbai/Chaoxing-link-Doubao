@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.12
+// @version      1.6.13
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -38,6 +38,10 @@
     // 「打开豆包」按钮写下的一次性意图，超时即作废；只用于让刚开出的标签页自动绑定
     const OPEN_INTENT_MS = 15000;
     const OPEN_INTENT_KEY = "cx_doubao_open_intent";
+    // 轻量在线心跳：绑定页每 10 秒写一次，学习通端据此判断豆包页是否真的在跑
+    const HB_KEY = "cx_doubao_heartbeat";
+    const HB_INTERVAL_MS = 10000;
+    const HB_STALE_MS = 120000;
 
     // 记录上一次页面地址，用于监听页面跳转/路由切换
     let lastUrl = location.href;
@@ -245,19 +249,36 @@
         refreshBindState();
         onValueChange("cx_doubao_target", () => refreshBindState());
         onValueChange("cx_doubao_url", () => refreshBindState());
+        onValueChange(HB_KEY, () => refreshBindState());
+        // 心跳是时间敏感的：定期重算一次，页面关掉后状态会自动掉成离线
+        setInterval(refreshBindState, 5000);
 
         /**
-         * 刷新学习通面板上的“豆包绑定”状态行
-         * 只读取绑定记录（标签 token + 对话地址），不探测豆包页面是否还开着
+         * 刷新学习通面板上的“豆包在线”状态行
+         * 依据绑定记录 + 豆包页心跳：有绑定且心跳新鲜才算在线，没开就显示离线
          */
         function refreshBindState() {
             const token = GM_getValue("cx_doubao_target", "");
-            const chatId = chatIdOf(GM_getValue("cx_doubao_url", ""));
             if (!token) {
                 setBindState("豆包：未绑定（在豆包面板点「绑定本页」）", "#86868b");
                 return;
             }
-            setBindState(chatId ? `豆包：已绑定 · 对话 #${chatId}` : "豆包：已绑定 · 对话未记录", "#34c759");
+            const chatId = chatIdOf(GM_getValue("cx_doubao_url", ""));
+            const idText = chatId ? `对话 #${chatId}` : "对话未记录";
+            if (isDoubaoAlive()) {
+                setBindState(`豆包：在线 · ${idText}`, "#34c759");
+            } else {
+                setBindState(`豆包：离线（点「打开豆包」）· ${idText}`, "#ff3b30");
+            }
+        }
+
+        /** 绑定页心跳是否新鲜，且属于当前绑定标签 */
+        function isDoubaoAlive() {
+            const token = GM_getValue("cx_doubao_target", "");
+            if (!token) return false;
+            const hb = GM_getValue(HB_KEY, null);
+            if (!hb || hb.token !== token) return false;
+            return Date.now() - (Number(hb.ts) || 0) <= HB_STALE_MS;
         }
 
         /** 写入绑定状态行，带圆点前缀 */
@@ -380,6 +401,16 @@
                 GM_setValue(OPEN_INTENT_KEY, now);
                 GM_openInTab(getDoubaoUrl(), { active: true, insert: true, setParent: true });
                 setStatus("正在打开豆包...", "#007aff");
+                // 12 秒后按心跳确认是否真的开出来了，避免一直停在“正在打开”
+                setTimeout(() => {
+                    if (isDoubaoAlive()) {
+                        setStatus("豆包已打开", "#34c759");
+                        refreshBindState();
+                    } else {
+                        setStatus("豆包未能打开（可能被浏览器拦截）", "#ff3b30");
+                        refreshBindState();
+                    }
+                }, 12000);
             };
             document.getElementById('btn-send-txt').onclick = () => sendText();  // 发送文字题目
             document.getElementById('btn-send-img').onclick = () => sendImg();    // 发送截图题目
@@ -637,6 +668,12 @@
             const target = GM_getValue("cx_doubao_target", "");
             if (!target) {
                 setStatus("未绑定豆包页：先在豆包页面板点「绑定本页」", "#ff3b30");
+                return;
+            }
+            // 有绑定但豆包页心跳停了：直接拦下，别让消息落进空气里等 75 秒超时
+            if (!isDoubaoAlive()) {
+                setStatus("豆包离线：先点「打开豆包」再发送", "#ff3b30");
+                refreshBindState();
                 return;
             }
             const message = {
@@ -959,7 +996,8 @@
             try { sessionStorage.setItem("cx_doubao_tab_token", tabToken); } catch (e) { }
         }
 
-        // 绑定分两个维度：标签页 token、对话号；均由手动点「绑定本页」登记，不做心跳/存在性检测
+        // 绑定分两个维度：标签页 token、对话号；均由手动点「绑定本页」登记
+        // 另外绑定页每 10 秒写一次轻量心跳，供学习通端判断本页是否真的在跑
         const boundToken = () => GM_getValue("cx_doubao_target", "");
         const boundUrl = () => GM_getValue("cx_doubao_url", "");
         const isBoundTab = () => boundToken() !== "" && boundToken() === tabToken;
@@ -971,11 +1009,13 @@
         const bindHere = () => {
             GM_setValue("cx_doubao_target", tabToken);
             GM_setValue("cx_doubao_url", location.href);
+            GM_setValue(HB_KEY, { token: tabToken, ts: Date.now() }); // 绑定即登记一次在线心跳
             refreshBoundStatus();
         };
         const unbindHere = () => {
             GM_setValue("cx_doubao_target", "");
             GM_setValue("cx_doubao_url", "");
+            GM_deleteValue(HB_KEY);
             refreshBoundStatus();
         };
 
@@ -988,6 +1028,22 @@
         listenMsg();
         // 其它标签页改绑/解绑时同步刷新本页面板两行状态（纯显示层，不做任何存在性判断）
         onValueChange("cx_doubao_target", () => refreshBoundStatus());
+
+        // 在线心跳：只有绑定页才写，学习通端据此判断本页是否在跑；页面关闭立即清除
+        const beat = () => {
+            if (isBoundTab()) {
+                GM_setValue(HB_KEY, { token: tabToken, ts: Date.now() });
+                return;
+            }
+            const hb = GM_getValue(HB_KEY, null);
+            if (hb && hb.token === tabToken) GM_deleteValue(HB_KEY);
+        };
+        beat();
+        setInterval(beat, HB_INTERVAL_MS);
+        window.addEventListener("pagehide", () => {
+            const hb = GM_getValue(HB_KEY, null);
+            if (hb && hb.token === tabToken) GM_deleteValue(HB_KEY);
+        });
 
         /**
          * 读取「打开豆包」留下的一次性意图：15 秒内的新页面自动绑定本页
