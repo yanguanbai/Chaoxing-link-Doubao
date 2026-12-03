@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.10
+// @version      1.6.11
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -241,6 +241,33 @@
         listenAnswer();
         // 3. 开启处理状态监听（豆包是否收到、是否失败）
         listenAck();
+        // 4. 绑定记录本地刷新 + 跨标签同步（豆包端绑定/解绑后这里立即跟着变）
+        refreshBindState();
+        onValueChange("cx_doubao_target", () => refreshBindState());
+        onValueChange("cx_doubao_url", () => refreshBindState());
+
+        /**
+         * 刷新学习通面板上的“豆包绑定”状态行
+         * 只读取绑定记录（标签 token + 对话地址），不探测豆包页面是否还开着
+         */
+        function refreshBindState() {
+            const token = GM_getValue("cx_doubao_target", "");
+            const chatId = chatIdOf(GM_getValue("cx_doubao_url", ""));
+            if (!token) {
+                setBindState("豆包：未绑定（在豆包面板点「绑定本页」）", "#86868b");
+                return;
+            }
+            setBindState(chatId ? `豆包：已绑定 · 对话 #${chatId}` : "豆包：已绑定 · 对话未记录", "#34c759");
+        }
+
+        /** 写入绑定状态行，带圆点前缀 */
+        function setBindState(text, color = "#86868b") {
+            const dom = document.getElementById('bindState');
+            if (dom) {
+                dom.innerText = "● " + text;
+                dom.style.color = color;
+            }
+        }
 
         /**
          * 创建左侧悬浮控制面板
@@ -306,6 +333,7 @@
                     <input type="checkbox" id="skipFilled">
                     <div class="apple-switch"></div>
                 </label>
+                <div id="bindState" class="apple-status" style="color:#86868b">● 豆包：未绑定</div>
                 <div id="status" class="apple-status">状态：就绪</div>
             `;
             document.body.appendChild(box);
