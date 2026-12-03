@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.8
+// @version      1.6.9
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -35,6 +35,9 @@
     const ACK_TIMEOUT_MS = 75000;
     // 回答内容连续这么长时间没有变化，才判定“已经写完”
     const CATCH_STABLE_MS = 2000;
+    // 「打开豆包」按钮写下的一次性意图，超时即作废；只用于让刚开出的标签页自动绑定
+    const OPEN_INTENT_MS = 15000;
+    const OPEN_INTENT_KEY = "cx_doubao_open_intent";
 
     // 记录上一次页面地址，用于监听页面跳转/路由切换
     let lastUrl = location.href;
@@ -115,7 +118,7 @@
     (function cleanupLegacyPresence() {
         const legacyKeys = [
             "cx_doubao_chat_id", "cx_doubao_bound_at", "cx_doubao_last_active",
-            "cx_doubao_open_intent", "cx_doubao_last_open"
+            "cx_doubao_last_open"
         ];
         legacyKeys.forEach(k => GM_deleteValue(k));
         GM_listValues().forEach(key => {
@@ -338,12 +341,13 @@
                 GM_setValue("cx_ai_result", ""); // 清空旧答案
                 sendSignal({ type: "init" }, "规则已发送");     // 发送【初始化规则】指令到豆包
             };
-            // 手动点「打开豆包」直接打开绑定的对话页，不做页面在不在的检测
+            // 手动点「打开豆包」直接打开绑定的对话页，并登记一次性意图让新页面自动绑定
             let lastManualOpen = 0;
             document.getElementById('btn-open-doubao').onclick = () => {
                 const now = Date.now();
                 if (now - lastManualOpen < 2000) return; // 防手抖连点开两个
                 lastManualOpen = now;
+                GM_setValue(OPEN_INTENT_KEY, now);
                 GM_openInTab(getDoubaoUrl(), { active: true, insert: true, setParent: true });
                 setStatus("正在打开豆包...", "#007aff");
             };
@@ -947,9 +951,26 @@
 
         // 创建右下角悬浮面板
         createPanel();
+        // 「打开豆包」按钮开出的页面，读到新鲜的一次性意图就自动登记本页绑定
+        autoBindFromOpenIntent();
         refreshBoundStatus();
         // 监听学习通发来的指令（文字/图片/初始化）
         listenMsg();
+
+        /**
+         * 读取「打开豆包」留下的一次性意图：15 秒内的新页面自动绑定本页
+         * 意图用过即删，只作用于按钮开出的标签页，不在后台做任何存在性判断
+         */
+        function autoBindFromOpenIntent() {
+            const ts = Number(GM_getValue(OPEN_INTENT_KEY, 0)) || 0;
+            if (!ts) return;
+            if (Date.now() - ts > OPEN_INTENT_MS) {
+                GM_deleteValue(OPEN_INTENT_KEY);
+                return;
+            }
+            GM_deleteValue(OPEN_INTENT_KEY);
+            if (!isBoundTab()) bindHere();
+        }
 
         // SPA 切换会话时地址会变，仅刷新绑定状态展示，不做后台存在性检测
         let lastDbUrl = location.href;

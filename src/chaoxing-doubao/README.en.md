@@ -1,6 +1,6 @@
 # Chaoxing Doubao Helper
 
-Current version: `1.6.8` · Author: Bart · [中文](README.md)
+Current version: `1.6.9` · Author: Bart · [中文](README.md)
 
 Extracts the current question from a Chaoxing answer page, hands it to the Doubao web chat for assistance, and writes the result back into the page. The script runs on both sides: the Chaoxing page handles extraction and filling, the Doubao page handles the chat and hands the reply back, and the two halves talk through the userscript manager's cross-tab storage.
 
@@ -9,7 +9,7 @@ Extracts the current question from a Chaoxing answer page, hands it to the Douba
 - **Homework pages** are extracted question by question: only the stem and options are sent, so headers such as question count, full marks, time window and the answer-card strip stay on the page. Screenshots render only the question blocks.
 - **Exam pages** read only the currently visible question, so exam navigation and the question-number strip are never sent.
 - Two send modes: question text, or a rendered screenshot for formula and image questions.
-- The "open Doubao" button opens the bound conversation on a single click (only a 2-second debounce); it does not check whether a page is already open.
+- The "open Doubao" button opens the bound conversation on a single click (only a 2-second debounce); it does not check whether a page is already open. The page it opens binds itself automatically, so you do not have to click "bind this page" again.
 - Binding is manual: click "bind this page" on the Doubao panel to register it as the dedicated page, and the red "unbind" button clears it. The panel shows two rows: "tab" judged by the browser tab, and "chat" judged by the `/chat/<id>` conversation id; both the bound and current ids are shown, and a mismatch means "not bound".
 - The tab binding survives a refresh; after switching to another conversation the chat row shows "not bound" and you must click "bind this page" again. With no binding record the Chaoxing side will not send and prompts you to bind first.
 - Delivery states are reported back: received, done, failed and timed out are shown separately on the panel instead of staying on "sent".
@@ -36,7 +36,7 @@ Extracts the current question from a Chaoxing answer page, hands it to the Douba
 
 1. Open Doubao and sign in, go to the conversation you want to use, and click "bind this page" on the Doubao panel; the status turns green when bound.
 2. Open the Chaoxing answer page and click the rule initialiser.
-3. Send text or a screenshot depending on the question. With no binding record the send is blocked; if the Doubao page is closed, open it from the panel and bind this page there before sending.
+3. Send text or a screenshot depending on the question. With no binding record the send is blocked; if the Doubao page is closed, open it from the panel — the new page binds itself, so just send.
 4. The reply is fetched automatically, or manually from the Doubao panel.
 5. On homework pages the whole page is sent once and filled in one pass. On exam pages one question is sent at a time; turn on `auto next question` to move on automatically.
 
