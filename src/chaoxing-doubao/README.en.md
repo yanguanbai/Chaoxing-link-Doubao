@@ -1,6 +1,6 @@
 # Chaoxing Doubao Helper
 
-Current version: `1.6.11` · Author: Bart · [中文](README.md)
+Current version: `1.6.12` · Author: Bart · [中文](README.md)
 
 Extracts the current question from a Chaoxing answer page, hands it to the Doubao web chat for assistance, and writes the result back into the page. The script runs on both sides: the Chaoxing page handles extraction and filling, the Doubao page handles the chat and hands the reply back, and the two halves talk through the userscript manager's cross-tab storage.
 

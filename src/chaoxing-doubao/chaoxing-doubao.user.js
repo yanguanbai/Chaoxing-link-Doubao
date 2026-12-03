@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.11
+// @version      1.6.12
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -307,6 +307,8 @@
                 input[type="checkbox"]:checked + .apple-switch::after { transform: translateX(16px); }
 
                 .apple-status { margin-top: 14px; padding: 8px 10px; background: rgba(0,0,0,0.03); border-radius: 8px; font-size: 11px; line-height: 1.4; color: #86868b; word-break: break-all; text-align: center;}
+                /* 绑定状态行：只在空格处换行，避免对话号被拦腰截断 */
+                .bind-state { word-break: normal; overflow-wrap: break-word; }
             `;
             document.head.appendChild(style);
 
@@ -333,7 +335,7 @@
                     <input type="checkbox" id="skipFilled">
                     <div class="apple-switch"></div>
                 </label>
-                <div id="bindState" class="apple-status" style="color:#86868b">● 豆包：未绑定</div>
+                <div id="bindState" class="apple-status bind-state" style="color:#86868b">● 豆包：未绑定</div>
                 <div id="status" class="apple-status">状态：就绪</div>
             `;
             document.body.appendChild(box);
