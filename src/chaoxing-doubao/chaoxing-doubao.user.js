@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通豆包全自动答题
 // @namespace    com.chaoxing.doubao.auto
-// @version      1.6.7
+// @version      1.6.8
 // @author       Bart
 // @description  学习通 + 豆包 双向联动全自动答题脚本，支持文字/截图答题、跳过已答题目、自动下一题
 // @match        *://*.chaoxing.com/mooc-ans*
@@ -33,6 +33,8 @@
     // 信号与答案的有效期，超过视为过期，避免旧消息串到新题目
     const SIGNAL_FRESH_MS = 120000;
     const ACK_TIMEOUT_MS = 75000;
+    // 回答内容连续这么长时间没有变化，才判定“已经写完”
+    const CATCH_STABLE_MS = 2000;
 
     // 记录上一次页面地址，用于监听页面跳转/路由切换
     let lastUrl = location.href;
@@ -1431,8 +1433,7 @@
         /**
          * 自动轮询监听AI输出，稳定后自动抓取答案
          * 解析失败不终止轮询，直到看门狗超时，避免长答案被截断后直接判死
-         * 关键点：先记录启动前的消息基线，只有基线之外的新消息才参与判定，
-         * 否则会把上一轮的旧答案当成“已稳定”直接交付
+         * 判定规则：先排除发送前就存在的消息，再要求内容连续 CATCH_STABLE_MS 没有变化才交付
          */
         function startCatch(signalId = currentSignalId) {
             clearInterval(pollTimer);
@@ -1443,8 +1444,8 @@
             );
             let lastId = "";
             let lastTxt = "";
-            let stable = 0;      // 内容稳定计数器
-            let attempted = "";  // 已经尝试解析过的内容，避免对同一份内容反复重试
+            let lastChangeAt = 0;  // 最后一次内容变化的时刻
+            let attempted = "";    // 已经尝试解析过的内容，避免对同一份内容反复重试
             // 每400毫秒轮询一次消息
             pollTimer = setInterval(() => {
                 const nodes = [...document.querySelectorAll('div[data-message-id]')];
@@ -1455,34 +1456,22 @@
                 if (!nowTxt) return;
                 // 仍是基线里原封不动的消息 → 本轮回答还没开始，继续等
                 if (nowId && baseMap.has(nowId) && baseMap.get(nowId) === nowTxt) return;
-                // 内容连续不变 → 判断AI输出完成
                 if (nowId === lastId && nowTxt === lastTxt) {
-                    stable++;
-                    if (stable >= 5 && nowTxt !== attempted && looksLikeFinalAnswer(nowTxt)) {
+                    // 内容没变：满 2 秒未变化即判定写完
+                    if (Date.now() - lastChangeAt >= CATCH_STABLE_MS && nowTxt !== attempted) {
                         attempted = nowTxt;
                         if (!deliverAnswer([nowTxt], signalId)) {
                             setSta("等待完整 JSON...", "#ff9500");
                         }
                     }
                 } else {
+                    // 内容有变化：刷新基线时间
                     lastId = nowId;
                     lastTxt = nowTxt;
-                    stable = 0;
+                    lastChangeAt = Date.now();
                     attempted = "";
                 }
             }, 400);
-        }
-
-        /**
-         * 判断文本是否已经收尾成完整答案
-         * 约定只回 JSON，因此以 ] 或 } 结尾才算写完，避免流式输出中途的半截 JSON 被提前交付
-         * @param {string} text 消息文本
-         * @returns {boolean}
-         */
-        function looksLikeFinalAnswer(text) {
-            const t = (text || "").trim();
-            if (!t) return false;
-            return t.endsWith("]") || t.endsWith("}");
         }
     }
     // ===================== 豆包 AI 解析端 逻辑结束 =====================

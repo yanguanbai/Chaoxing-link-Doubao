@@ -1,6 +1,6 @@
 # Chaoxing Doubao Helper
 
-Current version: `1.6.7` · Author: Bart · [中文](README.md)
+Current version: `1.6.8` · Author: Bart · [中文](README.md)
 
 Extracts the current question from a Chaoxing answer page, hands it to the Doubao web chat for assistance, and writes the result back into the page. The script runs on both sides: the Chaoxing page handles extraction and filling, the Doubao page handles the chat and hands the reply back, and the two halves talk through the userscript manager's cross-tab storage.
 
@@ -14,7 +14,7 @@ Extracts the current question from a Chaoxing answer page, hands it to the Douba
 - The tab binding survives a refresh; after switching to another conversation the chat row shows "not bound" and you must click "bind this page" again. With no binding record the Chaoxing side will not send and prompts you to bind first.
 - Delivery states are reported back: received, done, failed and timed out are shown separately on the panel instead of staying on "sent".
 - Parses the JSON in the Doubao reply and writes the options back for the detected question type; a manual fetch button exists on the Doubao panel.
-- Automatic fetching waits for the reply to finish: only a message that appeared after sending counts, and it is delivered once the text has been stable for 2 seconds and ends with `]` or `}`, so neither the previous answer nor a half-streamed JSON is handed back.
+- Automatic fetching waits for the reply to finish: only a message that appeared after sending counts, and it is delivered once its text has stayed unchanged for 2 seconds, so neither the previous answer nor a half-written reply is handed back.
 - The Doubao panel lists three buttons directly: manual fetch, bind this page, unbind.
 - The `skip answered` toggle is persisted. `auto next question` only appears and takes effect on exam pages; homework pages never turn pages automatically.
 - True/false questions follow the page's own labels: text when the page shows 正确/错误, letters when it shows A/B.
